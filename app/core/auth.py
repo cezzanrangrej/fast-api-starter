@@ -1,21 +1,22 @@
-import hashlib
 from datetime import UTC, datetime, timedelta
 
 from jose import jwt
+from passlib.context import CryptContext
 
-SECRET_KEY = "CHANGE_ME_SUPER_SECRET"  # replace via env/secret manager
+from .config import settings
+
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
 def hash_password(password: str) -> str:
-    """Hash password using SHA-256 (for simplicity in starter template)"""
-    return hashlib.sha256(password.encode()).hexdigest()
+    """Hash password using bcrypt"""
+    return pwd_context.hash(password)
 
 
 def verify_password(password: str, password_hash: str) -> bool:
-    """Verify password against hash"""
-    return hash_password(password) == password_hash
+    """Verify password against hash using bcrypt"""
+    return pwd_context.verify(password, password_hash)
 
 
 def create_access_token(
@@ -23,8 +24,8 @@ def create_access_token(
 ) -> str:
     to_encode = data.copy()
     expire = datetime.now(tz=UTC) + (
-        expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+        expires_delta or timedelta(minutes=settings.access_token_expire_minutes)
     )
     to_encode.update({"exp": expire})
-    encoded_jwt: str = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    encoded_jwt: str = jwt.encode(to_encode, settings.secret_key, algorithm=ALGORITHM)
     return encoded_jwt
