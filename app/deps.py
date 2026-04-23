@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,13 +29,13 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         yield session
 
 
-# Use HTTPBearer for proper JWT authentication
-http_bearer = HTTPBearer(auto_error=False)
+# Use OAuth2PasswordBearer for proper JWT authentication and Swagger UI integration
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
 
 
 async def get_current_user(
     db: Annotated[AsyncSession, Depends(get_db)],
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(http_bearer)]
+    token: Annotated[str | None, Depends(oauth2_scheme)]
 ) -> User:
     """Get current user from JWT token. Returns 401 for missing/invalid/expired token."""
     credentials_exception = HTTPException(
@@ -44,10 +44,8 @@ async def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
     
-    if credentials is None:
+    if token is None:
         raise credentials_exception
-    
-    token = credentials.credentials
     
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
@@ -65,7 +63,7 @@ async def get_current_user(
 
 
 async def get_current_user_id(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(http_bearer)]
+    token: Annotated[str | None, Depends(oauth2_scheme)]
 ) -> int:
     """Get current user ID from JWT token without DB lookup. Returns 401 for invalid token."""
     credentials_exception = HTTPException(
@@ -74,10 +72,8 @@ async def get_current_user_id(
         headers={"WWW-Authenticate": "Bearer"},
     )
     
-    if credentials is None:
+    if token is None:
         raise credentials_exception
-    
-    token = credentials.credentials
     
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])

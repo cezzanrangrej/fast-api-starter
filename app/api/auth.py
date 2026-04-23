@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,7 +13,6 @@ from ..schemas.auth import (
     BulkValidationRequest,
     BulkValidationResponse,
     ErrorResponse,
-    LoginRequest,
     RegisterRequest,
     Token,
 )
@@ -54,13 +54,13 @@ async def register(
     },
 )
 async def login(
-    payload: LoginRequest,
+    form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: Annotated[AsyncSession, Depends(get_db)]
 ) -> Token:
     """Login and receive JWT token"""
-    res = await db.execute(select(UserModel).where(UserModel.email == payload.email))
+    res = await db.execute(select(UserModel).where(UserModel.email == form_data.username))
     user = res.scalar_one_or_none()
-    if not user or not verify_password(payload.password, user.password_hash):
+    if not user or not verify_password(form_data.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials"
