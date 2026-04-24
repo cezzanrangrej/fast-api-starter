@@ -16,7 +16,7 @@ security = HTTPBearer()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 
-# 🚀 SAFE lifespan wrapper (THIS IS THE REAL FIX)
+# 🚀 SAFE lifespan wrapper
 async def safe_lifespan(app: FastAPI):
     print("🚀 Lifespan starting...")
 
@@ -27,14 +27,14 @@ async def safe_lifespan(app: FastAPI):
         async with original_lifespan(app):
             print("✅ Lifespan executed successfully")
             yield
-
-    except Exception as e:
-        print("❌ Lifespan FAILED:", str(e))
-        print("⚠️ App will continue WITHOUT lifespan")
-
-        # Prevent crash → allow app to run
+    except ImportError as e:
+        print(f"❌ Lifespan import FAILED: {e}")
+        print("⚠️ Running without lifespan")
         yield
-
+    except Exception as e:
+        print(f"❌ Lifespan FAILED: {e}")
+        print("⚠️ Running without lifespan")
+        yield
     finally:
         print("🔻 Lifespan ended")
 
