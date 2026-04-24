@@ -1,6 +1,7 @@
 from fastapi import FastAPI
+from fastapi.openapi.models import OAuth2, OAuthFlows
 from fastapi.openapi.utils import get_openapi
-from fastapi.security import HTTPBearer
+from fastapi.security import HTTPBearer, OAuth2PasswordBearer
 
 from .api.auth import router as auth_router
 from .api.users import router as users_router
@@ -10,6 +11,7 @@ from .schemas.health import HealthResponse, RootResponse
 
 # Security scheme for JWT authentication
 security = HTTPBearer()
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 app: FastAPI = FastAPI(
     title="FastAPI + SQLAlchemy Async + Alembic - Cognitest Ready",
@@ -17,6 +19,34 @@ app: FastAPI = FastAPI(
     version="2.0.0",
     lifespan=lifespan,
 )
+
+
+def custom_openapi():
+    if app.openapi_schema:
+        return app.openapi_schema
+    openapi_schema = get_openapi(
+        title=app.title,
+        version=app.version,
+        description=app.description,
+        routes=app.routes,
+    )
+    # Add OAuth2 security scheme for Swagger UI token handling
+    openapi_schema["components"]["securitySchemes"] = {
+        "OAuth2PasswordBearer": {
+            "type": "oauth2",
+            "flows": {
+                "password": {
+                    "tokenUrl": "/auth/login",
+                    "scopes": {}
+                }
+            }
+        }
+    }
+    app.openapi_schema = openapi_schema
+    return app.openapi_schema
+
+
+app.openapi = custom_openapi
 
 # Add rate limiting middleware
 # General rate limit: 60 requests per minute per IP

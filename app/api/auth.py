@@ -46,8 +46,20 @@ async def register(
     "/login",
     response_model=Token,
     status_code=status.HTTP_200_OK,
+    summary="Login with OAuth2 password flow",
     responses={
-        200: {"description": "Login successful", "model": Token},
+        200: {
+            "description": "Login successful",
+            "model": Token,
+            "content": {
+                "application/json": {
+                    "example": {
+                        "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+                        "token_type": "bearer"
+                    }
+                }
+            }
+        },
         400: {"description": "Bad request", "model": ErrorResponse},
         401: {"description": "Invalid credentials", "model": ErrorResponse},
         422: {"description": "Validation error", "model": ErrorResponse},
@@ -57,7 +69,11 @@ async def login(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: Annotated[AsyncSession, Depends(get_db)]
 ) -> Token:
-    """Login and receive JWT token"""
+    """Login and receive JWT token.
+
+    Swagger UI will automatically capture the token after successful login
+    and use it for authenticated requests when the 'Authorize' button is clicked.
+    """
     res = await db.execute(select(UserModel).where(UserModel.email == form_data.username))
     user = res.scalar_one_or_none()
     if not user or not verify_password(form_data.password, user.password_hash):
