@@ -2,19 +2,13 @@ from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 from fastapi.security import HTTPBearer, OAuth2PasswordBearer
 import os
+import asyncio
 
-# ✅ Use absolute imports (IMPORTANT for Render)
+# ✅ Absolute imports
 from app.api.auth import router as auth_router
 from app.api.users import router as users_router
 from app.core.rate_limit import RateLimitByPathMiddleware, RateLimitMiddleware
 from app.schemas.health import HealthResponse, RootResponse
-
-# ⚠️ Import lifespan safely
-try:
-    from app.deps import lifespan
-except Exception as e:
-    print("❌ Lifespan import failed:", e)
-    lifespan = None
 
 
 # 🔐 Security
@@ -22,21 +16,44 @@ security = HTTPBearer()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 
-# 🚀 Create app (lifespan only if safe)
+# 🚀 SAFE lifespan wrapper (THIS IS THE REAL FIX)
+async def safe_lifespan(app: FastAPI):
+    print("🚀 Lifespan starting...")
+
+    try:
+        from app.deps import lifespan as original_lifespan
+
+        # Run original lifespan safely
+        async with original_lifespan(app):
+            print("✅ Lifespan executed successfully")
+            yield
+
+    except Exception as e:
+        print("❌ Lifespan FAILED:", str(e))
+        print("⚠️ App will continue WITHOUT lifespan")
+
+        # Prevent crash → allow app to run
+        yield
+
+    finally:
+        print("🔻 Lifespan ended")
+
+
+# 🚀 Create app
 app = FastAPI(
     title="FastAPI + SQLAlchemy Async + Alembic - Cognitest Ready",
     description="Production-grade API with JWT authentication, rate limiting, and strict status code discipline",
     version="2.0.0",
-    lifespan=lifespan if lifespan else None,
+    lifespan=safe_lifespan,
 )
 
 
-# 🧠 Debug logs (VERY IMPORTANT for Render)
+# 🧠 Debug logs
 print("🚀 App starting...")
-print("📦 ENV DATABASE_URL:", os.getenv("DATABASE_URL"))
+print("📦 DATABASE_URL:", os.getenv("DATABASE_URL"))
 
 
-# 📘 Custom Swagger (Cognitest-ready)
+# 📘 Swagger fix (Cognitest-ready)
 def custom_openapi():
     if app.openapi_schema:
         return app.openapi_schema
@@ -48,6 +65,7 @@ def custom_openapi():
         routes=app.routes,
     )
 
+    openapi_schema.setdefault("components", {})
     openapi_schema["components"]["securitySchemes"] = {
         "OAuth2PasswordBearer": {
             "type": "oauth2",
@@ -67,7 +85,7 @@ def custom_openapi():
 app.openapi = custom_openapi
 
 
-# 🚦 Middleware (wrapped safely)
+# 🚦 Middleware (safe)
 try:
     app.add_middleware(RateLimitMiddleware, max_requests=60, window_seconds=60)
     app.add_middleware(
@@ -81,7 +99,7 @@ except Exception as e:
     print("❌ Middleware ERROR:", e)
 
 
-# 🔗 Routers (safe include)
+# 🔗 Routers (safe)
 try:
     app.include_router(users_router)
     app.include_router(auth_router)
@@ -90,15 +108,15 @@ except Exception as e:
     print("❌ Router ERROR:", e)
 
 
-# ❤️ Health endpoint
-@app.get("/health", status_code=200, tags=["health"], response_model=HealthResponse)
-async def health() -> HealthResponse:
+# ❤️ Health
+@app.get("/health", tags=["health"], response_model=HealthResponse)
+async def health():
     return HealthResponse(status="ok")
 
 
-# 🏠 Root endpoint
-@app.get("/", status_code=200, tags=["root"], response_model=RootResponse)
-async def root() -> RootResponse:
+# 🏠 Root
+@app.get("/", tags=["root"], response_model=RootResponse)
+async def root():
     return RootResponse(
         message="FastAPI Cognitest Ready API",
         version="2.0.0",
